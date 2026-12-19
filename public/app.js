@@ -1,4 +1,3 @@
-
 (() => {
   const $ = id => document.getElementById(id);
   const socket = io({ transports: ['websocket', 'polling'] });
@@ -33,13 +32,11 @@
   const messageNodes = new Map();
   const emojis = ['💖', '🤡', '😂', '💋', '😥', '🥶'];
 
-  // Create reply preview automatically
   const replyPreview = document.createElement('div');
   replyPreview.id = 'reply-preview';
   replyPreview.className = 'nub-reply-preview hidden';
   els.form.parentNode.insertBefore(replyPreview, els.form);
 
-  // Extra styles for reply and reactions
   const style = document.createElement('style');
   style.textContent = `
     .nub-reply-preview {
@@ -146,22 +143,118 @@
     }
     .message { touch-action:pan-y; }
     .nub-reaction-list:empty { display:none; }
+
+    .nub-seen {
+      display:block;
+      text-align:right;
+      color:#b9a5ff;
+      font-size:10px;
+      line-height:1.3;
+      margin-top:3px;
+      padding-right:3px;
+    }
+
+    .nub-typing {
+      position:sticky;
+      bottom:0;
+      width:max-content;
+      max-width:90%;
+      margin:5px auto 2px;
+      padding:6px 11px;
+      border-radius:14px;
+      background:#202238;
+      color:#c9baff;
+      font-size:11px;
+      display:none;
+      z-index:2;
+    }
+
+    .nub-typing.show { display:block; }
   `;
+
   document.head.appendChild(style);
+
+  const typingIndicator = document.createElement('div');
+  typingIndicator.className = 'nub-typing';
+  typingIndicator.textContent = 'Stranger is typing...';
+  els.messages.appendChild(typingIndicator);
+
+  let typingActive = false;
+  let typingStopTimer = null;
+
+  const seenSent = new Set();
+
+  const seenObserver = ('IntersectionObserver' in window)
+    ? new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (!entry.isIntersecting || entry.intersectionRatio < 0.5) {
+            return;
+          }
+
+          const node = entry.target;
+          const id = node.dataset.messageId;
+
+          if (
+            !id ||
+            node.classList.contains('mine') ||
+            seenSent.has(id)
+          ) {
+            return;
+          }
+
+          seenSent.add(id);
+
+          socket.emit('message-seen', {
+            messageId: id
+          });
+
+          seenObserver.unobserve(node);
+        });
+      }, {
+        root: els.messages,
+        threshold: [0.5]
+      })
+    : null;
+
+  function stopTyping() {
+    clearTimeout(typingStopTimer);
+
+    if (typingActive) {
+      typingActive = false;
+      socket.emit('typing', false);
+    }
+  }
+
+  function resetTypingIndicator() {
+    typingIndicator.classList.remove('show');
+    typingIndicator.textContent = 'Stranger is typing...';
+    stopTyping();
+  }
 
   function unlockMessageSound() {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext || window.webkitAudioContext;
+
       if (!AudioCtx) return;
-      if (!soundContext) soundContext = new AudioCtx();
-      if (soundContext.state === 'suspended') soundContext.resume();
+
+      if (!soundContext) {
+        soundContext = new AudioCtx();
+      }
+
+      if (soundContext.state === 'suspended') {
+        soundContext.resume();
+      }
     } catch (error) {}
   }
 
   function playMessageSound() {
     try {
       if (!soundContext) return;
-      if (soundContext.state === 'suspended') soundContext.resume();
+
+      if (soundContext.state === 'suspended') {
+        soundContext.resume();
+      }
 
       const now = soundContext.currentTime;
 
@@ -171,13 +264,27 @@
         const start = now + index * 0.13;
 
         oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(frequency, start);
+
+        oscillator.frequency.setValueAtTime(
+          frequency,
+          start
+        );
+
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(0.16, start + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
+
+        gain.gain.exponentialRampToValueAtTime(
+          0.16,
+          start + 0.015
+        );
+
+        gain.gain.exponentialRampToValueAtTime(
+          0.0001,
+          start + 0.19
+        );
 
         oscillator.connect(gain);
         gain.connect(soundContext.destination);
+
         oscillator.start(start);
         oscillator.stop(start + 0.2);
       });
@@ -187,6 +294,7 @@
   function showToast(message) {
     els.toast.textContent = message;
     els.toast.classList.add('show');
+
     clearTimeout(toastTimeout);
 
     toastTimeout = setTimeout(() => {
@@ -195,10 +303,15 @@
   }
 
   function showStage(name) {
-    ['welcome', 'search', 'matched', 'ended', 'messages']
-      .forEach(key => {
-        els[key].classList.toggle('hidden', key !== name);
-      });
+    [
+      'welcome',
+      'search',
+      'matched',
+      'ended',
+      'messages'
+    ].forEach(key => {
+      els[key].classList.toggle('hidden', key !== name);
+    });
   }
 
   function clearReply() {
@@ -223,7 +336,9 @@
 
     const label = document.createElement('div');
     label.className = 'nub-reply-label';
-    label.textContent = 'Replying to ' +
+
+    label.textContent =
+      'Replying to ' +
       (message.mine ? 'yourself' : 'Stranger');
 
     const text = document.createElement('div');
@@ -241,6 +356,7 @@
 
     replyPreview.append(info, close);
     replyPreview.classList.remove('hidden');
+
     els.input.focus();
   }
 
@@ -248,10 +364,16 @@
     const node = messageNodes.get(id);
     if (!node) return;
 
-    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    node.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center'
+    });
+
     node.classList.add('nub-highlight');
 
-    setTimeout(() => node.classList.remove('nub-highlight'), 1200);
+    setTimeout(() => {
+      node.classList.remove('nub-highlight');
+    }, 1200);
   }
 
   function renderReactions(messageId, reactions) {
@@ -264,6 +386,7 @@
     area.innerHTML = '';
 
     const counts = new Map();
+
     reactions.forEach(item => {
       const current = counts.get(item.emoji) || {
         count: 0,
@@ -271,15 +394,23 @@
       };
 
       current.count++;
-      if (item.sender === socket.id) current.mine = true;
+
+      if (item.sender === socket.id) {
+        current.mine = true;
+      }
+
       counts.set(item.emoji, current);
     });
 
     counts.forEach((data, emoji) => {
       const button = document.createElement('button');
-      button.className = 'nub-reaction' + (data.mine ? ' mine' : '');
+
+      button.className =
+        'nub-reaction' + (data.mine ? ' mine' : '');
+
       button.type = 'button';
       button.textContent = emoji + ' ' + data.count;
+
       button.title = 'Tap to add or remove your reaction';
 
       button.addEventListener('click', () => {
@@ -304,16 +435,21 @@
 
     emojis.forEach(emoji => {
       const button = document.createElement('button');
+
       button.type = 'button';
       button.textContent = emoji;
+
       button.addEventListener('click', event => {
         event.stopPropagation();
+
         socket.emit('message-reaction', {
           messageId: message.id,
           emoji
         });
+
         picker.remove();
       });
+
       picker.appendChild(button);
     });
 
@@ -322,8 +458,13 @@
 
   function addMessage(data, mine) {
     const wrap = document.createElement('div');
-    wrap.className = `message ${mine ? 'mine' : 'theirs'}`;
-    if (data.id) wrap.dataset.messageId = data.id;
+
+    wrap.className =
+      `message ${mine ? 'mine' : 'theirs'}`;
+
+    if (data.id) {
+      wrap.dataset.messageId = data.id;
+    }
 
     const bubble = document.createElement('div');
     bubble.className = 'bubble';
@@ -341,28 +482,52 @@
       quotedText.textContent = data.replyText;
 
       quote.append(name, quotedText);
-      quote.addEventListener('click', () => jumpToMessage(data.replyTo));
+
+      quote.addEventListener('click', () => {
+        jumpToMessage(data.replyTo);
+      });
+
       bubble.appendChild(quote);
     }
 
     const messageText = document.createElement('span');
     messageText.textContent = data.text;
+
     bubble.appendChild(messageText);
 
     const stamp = document.createElement('span');
     stamp.className = 'message-time';
-    stamp.textContent = new Date(data.time || Date.now()).toLocaleTimeString(
-      [],
-      { hour: '2-digit', minute: '2-digit' }
-    );
+
+    stamp.textContent = new Date(
+      data.time || Date.now()
+    ).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
 
     const reactionArea = document.createElement('div');
     reactionArea.className = 'nub-reaction-list';
 
     wrap.append(bubble, stamp, reactionArea);
-    els.messages.appendChild(wrap);
 
-    if (data.id) messageNodes.set(data.id, wrap);
+    if (mine) {
+      const seenLabel = document.createElement('span');
+
+      seenLabel.className = 'nub-seen';
+      seenLabel.textContent = '';
+
+      wrap.appendChild(seenLabel);
+    }
+
+    els.messages.insertBefore(wrap, typingIndicator);
+
+    if (data.id) {
+      messageNodes.set(data.id, wrap);
+
+      if (!mine && seenObserver) {
+        seenObserver.observe(wrap);
+      }
+    }
 
     const messageInfo = {
       id: data.id,
@@ -371,14 +536,15 @@
       mine
     };
 
-    // Swipe right to reply; long press to react
     let startX = 0;
     let startY = 0;
     let longPressTimer = null;
     let longPressed = false;
 
     wrap.addEventListener('pointerdown', event => {
-      if (event.target.closest('.nub-picker, .nub-reaction')) return;
+      if (event.target.closest('.nub-picker, .nub-reaction')) {
+        return;
+      }
 
       startX = event.clientX;
       startY = event.clientY;
@@ -407,7 +573,11 @@
       const dx = event.clientX - startX;
       const dy = event.clientY - startY;
 
-      if (!longPressed && dx > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      if (
+        !longPressed &&
+        dx > 55 &&
+        Math.abs(dx) > Math.abs(dy) * 1.3
+      ) {
         setReplyTarget(messageInfo);
       }
     });
@@ -429,13 +599,25 @@
   }
 
   function resetMessages() {
+    if (seenObserver) {
+      messageNodes.forEach(node => {
+        seenObserver.unobserve(node);
+      });
+    }
+
     els.messages.innerHTML = '';
+    els.messages.appendChild(typingIndicator);
+
     messageNodes.clear();
+    seenSent.clear();
+
+    resetTypingIndicator();
     clearReply();
   }
 
   function setState(next) {
     state = next;
+
     const connected = next === 'matched';
 
     els.startActions.classList.toggle(
@@ -443,7 +625,11 @@
       next !== 'idle' && next !== 'ended'
     );
 
-    els.activeActions.classList.toggle('hidden', !connected);
+    els.activeActions.classList.toggle(
+      'hidden',
+      !connected
+    );
+
     els.form.classList.toggle('hidden', !connected);
     els.report.classList.toggle('hidden', !connected);
 
@@ -462,11 +648,14 @@
     if (!connected) {
       clearInterval(timerInterval);
       els.timer.textContent = '';
+
+      resetTypingIndicator();
       clearReply();
     }
 
     if (connected) {
       chatStartedAt = Date.now();
+
       clearInterval(timerInterval);
 
       timerInterval = setInterval(() => {
@@ -493,13 +682,16 @@
     }
 
     resetMessages();
+
     showStage('search');
     setState('searching');
+
     socket.emit('find-stranger');
   }
 
   socket.on('online-count', count => {
     const total = Number(count);
+
     els.connection.textContent =
       `${total} ${total === 1 ? 'Person' : 'People'} Online`;
   });
@@ -514,16 +706,20 @@
     if (state === 'matched' || state === 'searching') {
       showStage('ended');
       setState('ended');
+
       showToast('Connection lost. Please try again.');
     }
   });
 
   socket.on('searching', () => {
-    if (state === 'searching') showStage('search');
+    if (state === 'searching') {
+      showStage('search');
+    }
   });
 
   socket.on('matched', () => {
     resetMessages();
+
     showStage('matched');
     setState('matched');
   });
@@ -537,36 +733,89 @@
       showStage('messages');
 
       const mine = data.sender === socket.id;
+
       addMessage(data, mine);
 
-      if (!mine) playMessageSound();
+      if (!mine) {
+        playMessageSound();
+      }
     }
   });
 
   socket.on('reaction-update', data => {
-    if (!data || !data.messageId || !Array.isArray(data.reactions)) return;
+    if (
+      !data ||
+      !data.messageId ||
+      !Array.isArray(data.reactions)
+    ) {
+      return;
+    }
+
     renderReactions(data.messageId, data.reactions);
+  });
+
+  // Seen status
+  socket.on('seen-update', data => {
+    if (!data || typeof data.messageId !== 'string') {
+      return;
+    }
+
+    const node = messageNodes.get(data.messageId);
+
+    if (!node || !node.classList.contains('mine')) {
+      return;
+    }
+
+    const label = node.querySelector('.nub-seen');
+
+    if (label) {
+      label.textContent = 'Seen';
+    }
+  });
+
+  // Typing status
+  socket.on('typing-update', isTyping => {
+    if (state !== 'matched') {
+      typingIndicator.classList.remove('show');
+      return;
+    }
+
+    typingIndicator.classList.toggle(
+      'show',
+      isTyping === true
+    );
+
+    if (isTyping === true) {
+      els.messages.scrollTop = els.messages.scrollHeight;
+    }
   });
 
   socket.on('partner-left', () => {
     resetMessages();
+
     showStage('ended');
     setState('ended');
+
     showToast('Your stranger has disconnected.');
   });
 
   socket.on('chat-ended', () => {
     if (state !== 'ended') {
       resetMessages();
+
       showStage('ended');
       setState('ended');
     }
   });
 
-  socket.on('chat-error', message => showToast(message));
+  socket.on('chat-error', message => {
+    showToast(message);
+  });
 
   socket.on('report-received', () => {
-    showToast('Report submitted. Thank you for helping keep chat safe.');
+    showToast(
+      'Report submitted. Thank you for helping keep chat safe.'
+    );
   });
 
   $('start-chat').addEventListener('click', () => {
@@ -574,22 +823,29 @@
       els.ageModal.classList.remove('hidden');
       return;
     }
+
     startSearch();
   });
 
   $('confirm-age').addEventListener('click', () => {
     localStorage.setItem('nub18', 'yes');
+
     els.ageModal.classList.add('hidden');
+
     startSearch();
   });
 
   $('leave-site').addEventListener('click', () => {
     els.ageModal.classList.add('hidden');
-    showToast('This site is intended for adults aged 18 and over.');
+
+    showToast(
+      'This site is intended for adults aged 18 and over.'
+    );
   });
 
   $('cancel-search').addEventListener('click', () => {
     socket.emit('next-stranger');
+
     showStage('welcome');
     setState('idle');
   });
@@ -598,54 +854,51 @@
 
   $('next-chat').addEventListener('click', () => {
     resetMessages();
+
     showStage('search');
     setState('searching');
+
     socket.emit('next-stranger');
   });
 
   $('end-chat').addEventListener('click', () => {
     socket.emit('next-stranger');
+
     resetMessages();
+
     showStage('welcome');
     setState('idle');
   });
+
+  // Typing event
+  els.input.addEventListener('input', () => {
+    if (state !== 'matched') return;
+
+    const hasText = els.input.value.trim().length > 0;
+
+    clearTimeout(typingStopTimer);
+
+    if (hasText) {
+      typingActive = true;
+
+      socket.emit('typing', true);
+
+      typingStopTimer = setTimeout(
+        stopTyping,
+        1800
+      );
+    } else {
+      stopTyping();
+    }
+  });
+
+  els.input.addEventListener('blur', stopTyping);
 
   els.form.addEventListener('submit', event => {
     event.preventDefault();
 
     const text = els.input.value.trim();
+
     if (!text || state !== 'matched') return;
 
-    socket.emit('send-message', {
-      text,
-      replyTo: replyTarget ? replyTarget.id : null
-    });
-
-    els.input.value = '';
-    clearReply();
-  });
-
-  $('report-button').addEventListener('click', () => {
-    els.reportModal.classList.remove('hidden');
-  });
-
-  $('close-report').addEventListener('click', () => {
-    els.reportModal.classList.add('hidden');
-  });
-
-  $('submit-report').addEventListener('click', () => {
-    socket.emit('report-user', {
-      reason: $('report-reason').value
-    });
-
-    els.reportModal.classList.add('hidden');
-    showStage('search');
-    setState('searching');
-  });
-
-  $('safety-link').addEventListener('click', () => {
-    showToast(
-      'Never share passwords, financial details, your address or private photos. Block and report abusive users.'
-    );
-  });
-})();
+    st
