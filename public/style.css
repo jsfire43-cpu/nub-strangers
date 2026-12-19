@@ -1161,3 +1161,23 @@ footer button {
   background: white !important;
   color: #111111 !important;
 }
+
+/* ONLY MESSAGE BUBBLE COLORS */
+
+.message.mine {
+  background: transparent !important;
+}
+
+.message.theirs {
+  background: transparent !important;
+}
+
+.message.mine .bubble {
+  background: #8000ff !important;
+  color: #ffffff !important;
+}
+
+.message.theirs .bubble {
+  background: #ffffff !important;
+  color: #111111 !important;
+}
