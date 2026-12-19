@@ -1,5 +1,6 @@
 
 require('dotenv').config();
+
 const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
@@ -11,6 +12,7 @@ const db = require('./db');
 
 const app = express();
 const server = http.createServer(app);
+
 const io = new Server(server, {
   cors: { origin: false },
   maxHttpBufferSize: 10_000,
@@ -26,6 +28,8 @@ const users = new Map();
 const blockedPairs = new Set();
 const recentPairs = new Map();
 
+const ALLOWED_REACTIONS = ['💖', '🤡', '😂', '💋', '😥', '🥶'];
+
 const reportInsert = db.prepare(
   'INSERT INTO reports (reporter_hash, reported_hash, reason) VALUES (?, ?, ?)'
 );
@@ -34,6 +38,7 @@ app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
 app.use(express.json({ limit: '10kb' }));
+
 app.use('/api/', rateLimit({
   windowMs: 60_000,
   limit: 60,
@@ -46,6 +51,7 @@ app.get('/api/health', (_req, res) =>
 );
 
 app.use(express.static(require('path').join(__dirname, '..', 'public')));
+
 app.get('*', (_req, res) =>
   res.sendFile(require('path').join(__dirname, '..', 'public', 'index.html'))
 );
@@ -76,8 +82,12 @@ function rememberPair(a, b) {
 }
 
 function removeFromQueue(id) {
-  const i = waiting.indexOf(id);
-  if (i !== -1) waiting.splice(i, 1);
+  const index = waiting.indexOf(id);
+  if (index !== -1) waiting.splice(index, 1);
+}
+
+function clearChatMessages(user) {
+  if (user) user.messageMeta.clear();
 }
 
 function endChat(id, notify = true) {
@@ -89,15 +99,25 @@ function endChat(id, notify = true) {
   if (user.partner) {
     const partnerId = user.partner;
     const partner = users.get(partnerId);
+
     user.partner = null;
+    clearChatMessages(user);
 
     if (partner) {
       partner.partner = null;
-      if (notify) io.to(partnerId).emit('partner-left');
+      clearChatMessages(partner);
+
+      if (notify) {
+        io.to(partnerId).emit('partner-left');
+      }
     }
+  } else {
+    clearChatMessages(user);
   }
 
-  if (notify) io.to(id).emit('chat-ended');
+  if (notify) {
+    io.to(id).emit('chat-ended');
+  }
 }
 
 function findPartner(id) {
@@ -105,6 +125,7 @@ function findPartner(id) {
   if (!user || user.partner) return;
 
   removeFromQueue(id);
+  clearChatMessages(user);
 
   const candidates = waiting.slice().sort(() => Math.random() - 0.5);
   let candidateId = null;
@@ -133,6 +154,8 @@ function findPartner(id) {
     return;
   }
 
+  clearChatMessages(other);
+
   user.partner = candidateId;
   other.partner = id;
 
@@ -153,10 +176,10 @@ io.on('connection', socket => {
   users.set(socket.id, {
     partner: null,
     identity,
-    messageTimes: []
+    messageTimes: [],
+    messageMeta: new Map()
   });
 
-  // Update live online count
   broadcastOnlineCount();
 
   socket.on('find-stranger', () => {
@@ -191,7 +214,7 @@ io.on('connection', socket => {
     const now = Date.now();
 
     user.messageTimes = user.messageTimes.filter(
-      t => now - t < 10_000
+      time => now - time < 10_000
     );
 
     if (user.messageTimes.length >= 12) {
@@ -207,11 +230,92 @@ io.on('connection', socket => {
     if (!partner) return endChat(socket.id);
 
     const room = pairKey(socket.id, user.partner);
+    const messageId = crypto.randomBytes(12).toString('hex');
 
-    io.to(room).emit('new-message', {
+    let replyText = null;
+    let replySender = null;
+    let replyTo = null;
+
+    if (typeof payload?.replyTo === 'string') {
+      const original = user.messageMeta.get(payload.replyTo);
+
+      if (original) {
+        replyTo = payload.replyTo;
+        replyText = original.text;
+        replySender = original.sender === socket.id ? 'You' : 'Stranger';
+      }
+    }
+
+    const messageData = {
+      id: messageId,
       text: message,
       sender: socket.id,
-      time: now
+      time: now,
+      replyTo,
+      replyText,
+      replySender
+    };
+
+    // Both participants share the same reaction state for this message.
+    const meta = {
+      text: message,
+      sender: socket.id,
+      reactions: new Map()
+    };
+
+    user.messageMeta.set(messageId, meta);
+    partner.messageMeta.set(messageId, meta);
+
+    io.to(room).emit('new-message', messageData);
+
+    // Keep memory bounded during long conversations.
+    if (user.messageMeta.size > 300) {
+      const oldestId = user.messageMeta.keys().next().value;
+      user.messageMeta.delete(oldestId);
+      partner.messageMeta.delete(oldestId);
+    }
+  });
+
+  socket.on('message-reaction', payload => {
+    const user = users.get(socket.id);
+    if (!user || !user.partner) return;
+
+    const messageId = payload?.messageId;
+    const emoji = payload?.emoji;
+
+    if (
+      typeof messageId !== 'string' ||
+      !ALLOWED_REACTIONS.includes(emoji)
+    ) {
+      return;
+    }
+
+    const meta = user.messageMeta.get(messageId);
+    const partner = users.get(user.partner);
+
+    if (!meta || !partner) return;
+
+    // Tap the same emoji again to remove it.
+    const previous = meta.reactions.get(socket.id);
+
+    if (previous === emoji) {
+      meta.reactions.delete(socket.id);
+    } else {
+      meta.reactions.set(socket.id, emoji);
+    }
+
+    const reactions = Array.from(meta.reactions.entries()).map(
+      ([sender, reaction]) => ({
+        sender,
+        emoji: reaction
+      })
+    );
+
+    const room = pairKey(socket.id, user.partner);
+
+    io.to(room).emit('reaction-update', {
+      messageId,
+      reactions
     });
   });
 
@@ -250,8 +354,6 @@ io.on('connection', socket => {
   socket.on('disconnect', () => {
     endChat(socket.id);
     users.delete(socket.id);
-
-    // Update count when someone leaves
     broadcastOnlineCount();
   });
 });
