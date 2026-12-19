@@ -1047,3 +1047,15 @@ footer button {
     padding: 8px;
   }
 }
+
+/* Your messages - Purple */
+.message.mine {
+    background-color: #8000ff !important;
+    color: #ffffff !important;
+}
+
+/* Stranger messages - White */
+.message.theirs {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+}
