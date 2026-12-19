@@ -27,32 +27,141 @@
   let chatStartedAt = 0;
   let timerInterval = null;
   let toastTimeout = null;
-
-  // Message notification sound
   let soundContext = null;
+  let replyTarget = null;
+
+  const messageNodes = new Map();
+  const emojis = ['💖', '🤡', '😂', '💋', '😥', '🥶'];
+
+  // Create reply preview automatically
+  const replyPreview = document.createElement('div');
+  replyPreview.id = 'reply-preview';
+  replyPreview.className = 'nub-reply-preview hidden';
+  els.form.parentNode.insertBefore(replyPreview, els.form);
+
+  // Extra styles for reply and reactions
+  const style = document.createElement('style');
+  style.textContent = `
+    .nub-reply-preview {
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:9px 12px;
+      margin-bottom:8px;
+      background:#191d30;
+      border-left:3px solid #a78bfa;
+      border-radius:9px;
+      min-width:0;
+    }
+    .nub-reply-preview.hidden { display:none !important; }
+    .nub-reply-info { flex:1; min-width:0; }
+    .nub-reply-label {
+      color:#b9a5ff;
+      font-size:10px;
+      font-weight:700;
+      margin-bottom:3px;
+    }
+    .nub-reply-text {
+      color:#e7e8f1;
+      font-size:11px;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+    }
+    .nub-reply-close {
+      border:0;
+      background:transparent;
+      color:#aaa;
+      font-size:20px;
+      cursor:pointer;
+      padding:0 5px;
+    }
+    .message { position:relative; }
+    .nub-quoted {
+      display:block;
+      padding:7px 9px;
+      margin-bottom:7px;
+      border-left:3px solid #b49cff;
+      background:rgba(0,0,0,.15);
+      border-radius:6px;
+      cursor:pointer;
+      max-width:100%;
+    }
+    .nub-quoted-name {
+      display:block;
+      font-size:9px;
+      font-weight:700;
+      color:#c8b8ff;
+      margin-bottom:3px;
+    }
+    .nub-quoted-text {
+      display:block;
+      font-size:10px;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+    }
+    .nub-reaction-list {
+      display:flex;
+      flex-wrap:wrap;
+      gap:5px;
+      margin-top:3px;
+    }
+    .nub-reaction {
+      border:1px solid #45405e;
+      background:#202238;
+      color:#fff;
+      border-radius:15px;
+      padding:3px 8px;
+      font-size:12px;
+      cursor:pointer;
+    }
+    .nub-reaction.mine {
+      border-color:#a78bfa;
+      background:#45336f;
+    }
+    .nub-picker {
+      display:flex;
+      gap:5px;
+      padding:7px;
+      background:#171b2b;
+      border:1px solid #46405f;
+      border-radius:22px;
+      box-shadow:0 5px 20px #0008;
+      width:max-content;
+      max-width:100%;
+      z-index:4;
+    }
+    .nub-picker button {
+      border:0;
+      background:transparent;
+      font-size:19px;
+      padding:3px;
+      cursor:pointer;
+    }
+    .nub-picker button:active { transform:scale(1.2); }
+    .nub-highlight .bubble {
+      outline:2px solid #b49cff;
+      outline-offset:3px;
+    }
+    .message { touch-action:pan-y; }
+    .nub-reaction-list:empty { display:none; }
+  `;
+  document.head.appendChild(style);
 
   function unlockMessageSound() {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-
-      if (!soundContext) {
-        soundContext = new AudioCtx();
-      }
-
-      if (soundContext.state === 'suspended') {
-        soundContext.resume();
-      }
+      if (!soundContext) soundContext = new AudioCtx();
+      if (soundContext.state === 'suspended') soundContext.resume();
     } catch (error) {}
   }
 
   function playMessageSound() {
     try {
       if (!soundContext) return;
-
-      if (soundContext.state === 'suspended') {
-        soundContext.resume();
-      }
+      if (soundContext.state === 'suspended') soundContext.resume();
 
       const now = soundContext.currentTime;
 
@@ -63,14 +172,12 @@
 
         oscillator.type = 'sine';
         oscillator.frequency.setValueAtTime(frequency, start);
-
         gain.gain.setValueAtTime(0.0001, start);
         gain.gain.exponentialRampToValueAtTime(0.16, start + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
 
         oscillator.connect(gain);
         gain.connect(soundContext.destination);
-
         oscillator.start(start);
         oscillator.stop(start + 0.2);
       });
@@ -80,7 +187,6 @@
   function showToast(message) {
     els.toast.textContent = message;
     els.toast.classList.add('show');
-
     clearTimeout(toastTimeout);
 
     toastTimeout = setTimeout(() => {
@@ -95,9 +201,241 @@
       });
   }
 
+  function clearReply() {
+    replyTarget = null;
+    replyPreview.classList.add('hidden');
+    replyPreview.innerHTML = '';
+  }
+
+  function setReplyTarget(message) {
+    if (!message || !message.id) return;
+
+    replyTarget = {
+      id: message.id,
+      text: message.text,
+      sender: message.sender
+    };
+
+    replyPreview.innerHTML = '';
+
+    const info = document.createElement('div');
+    info.className = 'nub-reply-info';
+
+    const label = document.createElement('div');
+    label.className = 'nub-reply-label';
+    label.textContent = 'Replying to ' +
+      (message.mine ? 'yourself' : 'Stranger');
+
+    const text = document.createElement('div');
+    text.className = 'nub-reply-text';
+    text.textContent = message.text;
+
+    info.append(label, text);
+
+    const close = document.createElement('button');
+    close.className = 'nub-reply-close';
+    close.type = 'button';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Cancel reply');
+    close.addEventListener('click', clearReply);
+
+    replyPreview.append(info, close);
+    replyPreview.classList.remove('hidden');
+    els.input.focus();
+  }
+
+  function jumpToMessage(id) {
+    const node = messageNodes.get(id);
+    if (!node) return;
+
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    node.classList.add('nub-highlight');
+
+    setTimeout(() => node.classList.remove('nub-highlight'), 1200);
+  }
+
+  function renderReactions(messageId, reactions) {
+    const node = messageNodes.get(messageId);
+    if (!node) return;
+
+    const area = node.querySelector('.nub-reaction-list');
+    if (!area) return;
+
+    area.innerHTML = '';
+
+    const counts = new Map();
+    reactions.forEach(item => {
+      const current = counts.get(item.emoji) || {
+        count: 0,
+        mine: false
+      };
+
+      current.count++;
+      if (item.sender === socket.id) current.mine = true;
+      counts.set(item.emoji, current);
+    });
+
+    counts.forEach((data, emoji) => {
+      const button = document.createElement('button');
+      button.className = 'nub-reaction' + (data.mine ? ' mine' : '');
+      button.type = 'button';
+      button.textContent = emoji + ' ' + data.count;
+      button.title = 'Tap to add or remove your reaction';
+
+      button.addEventListener('click', () => {
+        socket.emit('message-reaction', {
+          messageId,
+          emoji
+        });
+      });
+
+      area.appendChild(button);
+    });
+  }
+
+  function openReactionPicker(wrap, message) {
+    if (!message.id || state !== 'matched') return;
+
+    const old = wrap.querySelector('.nub-picker');
+    if (old) old.remove();
+
+    const picker = document.createElement('div');
+    picker.className = 'nub-picker';
+
+    emojis.forEach(emoji => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = emoji;
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        socket.emit('message-reaction', {
+          messageId: message.id,
+          emoji
+        });
+        picker.remove();
+      });
+      picker.appendChild(button);
+    });
+
+    wrap.appendChild(picker);
+  }
+
+  function addMessage(data, mine) {
+    const wrap = document.createElement('div');
+    wrap.className = `message ${mine ? 'mine' : 'theirs'}`;
+    if (data.id) wrap.dataset.messageId = data.id;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+
+    if (data.replyTo && data.replyText) {
+      const quote = document.createElement('div');
+      quote.className = 'nub-quoted';
+
+      const name = document.createElement('span');
+      name.className = 'nub-quoted-name';
+      name.textContent = data.replySender || 'Reply';
+
+      const quotedText = document.createElement('span');
+      quotedText.className = 'nub-quoted-text';
+      quotedText.textContent = data.replyText;
+
+      quote.append(name, quotedText);
+      quote.addEventListener('click', () => jumpToMessage(data.replyTo));
+      bubble.appendChild(quote);
+    }
+
+    const messageText = document.createElement('span');
+    messageText.textContent = data.text;
+    bubble.appendChild(messageText);
+
+    const stamp = document.createElement('span');
+    stamp.className = 'message-time';
+    stamp.textContent = new Date(data.time || Date.now()).toLocaleTimeString(
+      [],
+      { hour: '2-digit', minute: '2-digit' }
+    );
+
+    const reactionArea = document.createElement('div');
+    reactionArea.className = 'nub-reaction-list';
+
+    wrap.append(bubble, stamp, reactionArea);
+    els.messages.appendChild(wrap);
+
+    if (data.id) messageNodes.set(data.id, wrap);
+
+    const messageInfo = {
+      id: data.id,
+      text: data.text,
+      sender: data.sender,
+      mine
+    };
+
+    // Swipe right to reply; long press to react
+    let startX = 0;
+    let startY = 0;
+    let longPressTimer = null;
+    let longPressed = false;
+
+    wrap.addEventListener('pointerdown', event => {
+      if (event.target.closest('.nub-picker, .nub-reaction')) return;
+
+      startX = event.clientX;
+      startY = event.clientY;
+      longPressed = false;
+
+      clearTimeout(longPressTimer);
+
+      longPressTimer = setTimeout(() => {
+        longPressed = true;
+        openReactionPicker(wrap, messageInfo);
+      }, 550);
+    });
+
+    wrap.addEventListener('pointermove', event => {
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+
+      if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+        clearTimeout(longPressTimer);
+      }
+    });
+
+    wrap.addEventListener('pointerup', event => {
+      clearTimeout(longPressTimer);
+
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+
+      if (!longPressed && dx > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        setReplyTarget(messageInfo);
+      }
+    });
+
+    wrap.addEventListener('pointercancel', () => {
+      clearTimeout(longPressTimer);
+    });
+
+    wrap.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      openReactionPicker(wrap, messageInfo);
+    });
+
+    wrap.addEventListener('dblclick', () => {
+      openReactionPicker(wrap, messageInfo);
+    });
+
+    els.messages.scrollTop = els.messages.scrollHeight;
+  }
+
+  function resetMessages() {
+    els.messages.innerHTML = '';
+    messageNodes.clear();
+    clearReply();
+  }
+
   function setState(next) {
     state = next;
-
     const connected = next === 'matched';
 
     els.startActions.classList.toggle(
@@ -124,11 +462,11 @@
     if (!connected) {
       clearInterval(timerInterval);
       els.timer.textContent = '';
+      clearReply();
     }
 
     if (connected) {
       chatStartedAt = Date.now();
-
       clearInterval(timerInterval);
 
       timerInterval = setInterval(() => {
@@ -146,7 +484,6 @@
   }
 
   function startSearch() {
-    // Enable sound after the visitor's first tap
     unlockMessageSound();
 
     if (!socket.connected) {
@@ -155,40 +492,14 @@
       );
     }
 
-    els.messages.innerHTML = '';
-
+    resetMessages();
     showStage('search');
     setState('searching');
-
     socket.emit('find-stranger');
   }
 
-  function addMessage(text, mine, time) {
-    const wrap = document.createElement('div');
-    wrap.className = `message ${mine ? 'mine' : 'theirs'}`;
-
-    const bubble = document.createElement('div');
-    bubble.className = 'bubble';
-    bubble.textContent = text;
-
-    const stamp = document.createElement('span');
-    stamp.className = 'message-time';
-
-    stamp.textContent = new Date(time).toLocaleTimeString(
-      [],
-      { hour: '2-digit', minute: '2-digit' }
-    );
-
-    wrap.append(bubble, stamp);
-    els.messages.appendChild(wrap);
-
-    els.messages.scrollTop = els.messages.scrollHeight;
-  }
-
-  // Live online counter
   socket.on('online-count', count => {
     const total = Number(count);
-
     els.connection.textContent =
       `${total} ${total === 1 ? 'Person' : 'People'} Online`;
   });
@@ -212,12 +523,11 @@
   });
 
   socket.on('matched', () => {
-    els.messages.innerHTML = '';
+    resetMessages();
     showStage('matched');
     setState('matched');
   });
 
-  // Incoming and outgoing messages
   socket.on('new-message', data => {
     if (
       state === 'matched' &&
@@ -227,21 +537,19 @@
       showStage('messages');
 
       const mine = data.sender === socket.id;
+      addMessage(data, mine);
 
-      addMessage(
-        data.text,
-        mine,
-        data.time || Date.now()
-      );
-
-      // Sound only when the other person sends a message
-      if (!mine) {
-        playMessageSound();
-      }
+      if (!mine) playMessageSound();
     }
   });
 
+  socket.on('reaction-update', data => {
+    if (!data || !data.messageId || !Array.isArray(data.reactions)) return;
+    renderReactions(data.messageId, data.reactions);
+  });
+
   socket.on('partner-left', () => {
+    resetMessages();
     showStage('ended');
     setState('ended');
     showToast('Your stranger has disconnected.');
@@ -249,6 +557,7 @@
 
   socket.on('chat-ended', () => {
     if (state !== 'ended') {
+      resetMessages();
       showStage('ended');
       setState('ended');
     }
@@ -265,7 +574,6 @@
       els.ageModal.classList.remove('hidden');
       return;
     }
-
     startSearch();
   });
 
@@ -289,7 +597,7 @@
   $('find-again').addEventListener('click', startSearch);
 
   $('next-chat').addEventListener('click', () => {
-    els.messages.innerHTML = '';
+    resetMessages();
     showStage('search');
     setState('searching');
     socket.emit('next-stranger');
@@ -297,6 +605,7 @@
 
   $('end-chat').addEventListener('click', () => {
     socket.emit('next-stranger');
+    resetMessages();
     showStage('welcome');
     setState('idle');
   });
@@ -305,11 +614,15 @@
     event.preventDefault();
 
     const text = els.input.value.trim();
-
     if (!text || state !== 'matched') return;
 
-    socket.emit('send-message', { text });
+    socket.emit('send-message', {
+      text,
+      replyTo: replyTarget ? replyTarget.id : null
+    });
+
     els.input.value = '';
+    clearReply();
   });
 
   $('report-button').addEventListener('click', () => {
