@@ -901,4 +901,37 @@
 
     if (!text || state !== 'matched') return;
 
-    st
+        socket.emit('send-message', {
+      text,
+      replyTo: replyTarget ? replyTarget.id : null
+    });
+
+    els.input.value = '';
+    clearReply();
+  });
+
+  $('report-button').addEventListener('click', () => {
+    els.reportModal.classList.remove('hidden');
+  });
+
+  $('close-report').addEventListener('click', () => {
+    els.reportModal.classList.add('hidden');
+  });
+
+  $('submit-report').addEventListener('click', () => {
+    socket.emit('report-user', {
+      reason: $('report-reason').value
+    });
+
+    els.reportModal.classList.add('hidden');
+
+    showStage('search');
+    setState('searching');
+  });
+
+  $('safety-link').addEventListener('click', () => {
+    showToast(
+      'Never share passwords, financial details, your address or private photos. Block and report abusive users.'
+    );
+  });
+})();
