@@ -28,6 +28,55 @@
   let timerInterval = null;
   let toastTimeout = null;
 
+  // Message notification sound
+  let soundContext = null;
+
+  function unlockMessageSound() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+
+      if (!soundContext) {
+        soundContext = new AudioCtx();
+      }
+
+      if (soundContext.state === 'suspended') {
+        soundContext.resume();
+      }
+    } catch (error) {}
+  }
+
+  function playMessageSound() {
+    try {
+      if (!soundContext) return;
+
+      if (soundContext.state === 'suspended') {
+        soundContext.resume();
+      }
+
+      const now = soundContext.currentTime;
+
+      [880, 1174.66].forEach((frequency, index) => {
+        const oscillator = soundContext.createOscillator();
+        const gain = soundContext.createGain();
+        const start = now + index * 0.13;
+
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(frequency, start);
+
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.16, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
+
+        oscillator.connect(gain);
+        gain.connect(soundContext.destination);
+
+        oscillator.start(start);
+        oscillator.stop(start + 0.2);
+      });
+    } catch (error) {}
+  }
+
   function showToast(message) {
     els.toast.textContent = message;
     els.toast.classList.add('show');
@@ -97,6 +146,9 @@
   }
 
   function startSearch() {
+    // Enable sound after the visitor's first tap
+    unlockMessageSound();
+
     if (!socket.connected) {
       return showToast(
         'Connecting to the chat server. Try again in a moment.'
@@ -165,7 +217,7 @@
     setState('matched');
   });
 
-  // FIX: Show the message window on BOTH devices
+  // Incoming and outgoing messages
   socket.on('new-message', data => {
     if (
       state === 'matched' &&
@@ -174,11 +226,18 @@
     ) {
       showStage('messages');
 
+      const mine = data.sender === socket.id;
+
       addMessage(
         data.text,
-        data.sender === socket.id,
+        mine,
         data.time || Date.now()
       );
+
+      // Sound only when the other person sends a message
+      if (!mine) {
+        playMessageSound();
+      }
     }
   });
 
