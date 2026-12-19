@@ -15,11 +15,11 @@
   <style>
     .intro h1 {
       font-family: 'Space Grotesk', sans-serif;
-      font-size: clamp(55px, 7vw, 82px);
-      line-height: 0.94;
+      font-size: clamp(52px, 8vw, 82px);
+      line-height: 0.95;
       letter-spacing: -4px;
-      margin: 22px 0 10px;
       font-weight: 700;
+      margin-bottom: 0;
     }
 
     .intro h1 span {
@@ -27,10 +27,11 @@
     }
 
     .hero-credit {
-      margin: 12px 0 20px;
       display: flex;
       flex-direction: column;
       gap: 5px;
+      margin-top: 13px;
+      margin-bottom: 18px;
     }
 
     .hero-credit .creator-name {
@@ -43,6 +44,7 @@
 
     .hero-credit .creator-dept {
       color: #a995f9;
+      font-family: 'DM Sans', sans-serif;
       font-size: 10px;
       font-weight: 700;
       letter-spacing: 2px;
@@ -50,21 +52,17 @@
 
     @media (max-width: 680px) {
       .intro h1 {
-        font-size: 57px;
+        font-size: 56px;
         letter-spacing: -3px;
-        margin: 17px 0 8px;
       }
 
       .hero-credit {
-        margin: 10px 0 16px;
+        margin-top: 11px;
+        margin-bottom: 15px;
       }
 
       .hero-credit .creator-name {
         font-size: 14px;
-      }
-
-      .hero-credit .creator-dept {
-        font-size: 9px;
       }
     }
   </style>
@@ -118,7 +116,6 @@
     </section>
 
     <section class="chat-card" aria-label="Anonymous chat">
-
       <div class="card-head">
         <div>
           <div class="card-kicker">YOUR NEXT CONVERSATION</div>
@@ -223,7 +220,10 @@
     <div class="modal">
       <div class="modal-symbol">⚑</div>
       <h3>Report this stranger</h3>
-      <p>Choose the reason that best describes the issue. Your report is recorded for moderation.</p>
+      <p>
+        Choose the reason that best describes the issue.
+        Your report is recorded for moderation.
+      </p>
       <select id="report-reason">
         <option value="harassment">Harassment or bullying</option>
         <option value="spam">Spam or advertising</option>
