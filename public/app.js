@@ -1,3 +1,4 @@
+
 (() => {
   const $ = id => document.getElementById(id);
   const socket = io({ transports: ['websocket', 'polling'] });
@@ -30,20 +31,24 @@
   function showToast(message) {
     els.toast.textContent = message;
     els.toast.classList.add('show');
+
     clearTimeout(toastTimeout);
+
     toastTimeout = setTimeout(() => {
       els.toast.classList.remove('show');
     }, 2600);
   }
 
   function showStage(name) {
-    ['welcome', 'search', 'matched', 'ended', 'messages'].forEach(key => {
-      els[key].classList.toggle('hidden', key !== name);
-    });
+    ['welcome', 'search', 'matched', 'ended', 'messages']
+      .forEach(key => {
+        els[key].classList.toggle('hidden', key !== name);
+      });
   }
 
   function setState(next) {
     state = next;
+
     const connected = next === 'matched';
 
     els.startActions.classList.toggle(
@@ -67,14 +72,15 @@
       ended: 'Conversation ended'
     })[next];
 
-    clearInterval(timerInterval);
-
     if (!connected) {
+      clearInterval(timerInterval);
       els.timer.textContent = '';
     }
 
     if (connected) {
       chatStartedAt = Date.now();
+
+      clearInterval(timerInterval);
 
       timerInterval = setInterval(() => {
         const seconds = Math.floor(
@@ -82,7 +88,8 @@
         );
 
         els.timer.textContent =
-          `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+          `${String(Math.floor(seconds / 60)).padStart(2, '0')}:` +
+          `${String(seconds % 60).padStart(2, '0')}`;
       }, 1000);
 
       els.input.focus();
@@ -91,13 +98,16 @@
 
   function startSearch() {
     if (!socket.connected) {
-      showToast('Connecting to the chat server. Try again in a moment.');
-      return;
+      return showToast(
+        'Connecting to the chat server. Try again in a moment.'
+      );
     }
 
     els.messages.innerHTML = '';
+
     showStage('search');
     setState('searching');
+
     socket.emit('find-stranger');
   }
 
@@ -111,22 +121,33 @@
 
     const stamp = document.createElement('span');
     stamp.className = 'message-time';
-    stamp.textContent = new Date(time).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+
+    stamp.textContent = new Date(time).toLocaleTimeString(
+      [],
+      { hour: '2-digit', minute: '2-digit' }
+    );
 
     wrap.append(bubble, stamp);
     els.messages.appendChild(wrap);
+
     els.messages.scrollTop = els.messages.scrollHeight;
   }
 
+  // Live online counter
+  socket.on('online-count', count => {
+    const total = Number(count);
+
+    els.connection.textContent =
+      `${total} ${total === 1 ? 'Person' : 'People'} Online`;
+  });
+
   socket.on('connect', () => {
-    els.connection.textContent = 'Connected';
+    // Wait for the server's live online-count event
+    els.connection.textContent = 'Updating...';
   });
 
   socket.on('disconnect', () => {
-    els.connection.textContent = 'Reconnecting';
+    els.connection.textContent = 'Reconnecting...';
 
     if (state === 'matched' || state === 'searching') {
       showStage('ended');
@@ -136,26 +157,20 @@
   });
 
   socket.on('searching', () => {
-    if (state === 'searching') {
-      showStage('search');
-    }
+    if (state === 'searching') showStage('search');
   });
 
   socket.on('matched', () => {
-    els.messages.innerHTML = '';
     showStage('matched');
     setState('matched');
   });
 
-  // Receive and display messages on BOTH devices
   socket.on('new-message', data => {
     if (
       state === 'matched' &&
       data &&
       typeof data.text === 'string'
     ) {
-      showStage('messages');
-
       addMessage(
         data.text,
         data.sender === socket.id,
@@ -177,9 +192,7 @@
     }
   });
 
-  socket.on('chat-error', message => {
-    showToast(message);
-  });
+  socket.on('chat-error', message => showToast(message));
 
   socket.on('report-received', () => {
     showToast('Report submitted. Thank you for helping keep chat safe.');
@@ -226,20 +239,12 @@
     setState('idle');
   });
 
-  // Send message
   els.form.addEventListener('submit', event => {
     event.preventDefault();
 
     const text = els.input.value.trim();
 
-    if (!text || state !== 'matched') {
-      return;
-    }
-
-    if (!socket.connected) {
-      showToast('Connection lost. Please try again.');
-      return;
-    }
+    if (!text || state !== 'matched') return;
 
     socket.emit('send-message', { text });
     els.input.value = '';
@@ -268,5 +273,4 @@
       'Never share passwords, financial details, your address or private photos. Block and report abusive users.'
     );
   });
-
 })();
