@@ -1059,3 +1059,105 @@ footer button {
     background-color: #ffffff !important;
     color: #000000 !important;
 }
+
+/* ===== NUB STRANGERS COMPACT HOME ===== */
+
+@media (max-width: 680px) {
+
+  .layout {
+    justify-content: stretch;
+    gap: 6px;
+  }
+
+  /* Smaller NUB STRANGERS heading */
+  .intro h1 {
+    font-size: 34px !important;
+    line-height: 1;
+    letter-spacing: -1.5px;
+    margin: 3px 0 !important;
+  }
+
+  /* Smaller creator credit */
+  .hero-credit {
+    gap: 2px;
+    margin: 5px 0 6px !important;
+  }
+
+  .hero-credit .creator-name {
+    font-size: 10px !important;
+    letter-spacing: 1px;
+  }
+
+  .hero-credit .creator-dept {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
+
+  .intro-copy {
+    font-size: 9px;
+    line-height: 1.25;
+  }
+
+  .features {
+    margin-top: 5px;
+  }
+
+  /* Bigger chat box */
+  .chat-card {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .chat-stage {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 250px;
+  }
+
+  .chat-controls {
+    flex: 0 0 auto;
+  }
+
+  /* Your message - Purple */
+  .message.mine .bubble {
+    background: #8000ff !important;
+    color: #ffffff !important;
+  }
+
+  /* Stranger message - White */
+  .message.theirs .bubble {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .intro h1 {
+    font-size: 27px !important;
+  }
+
+  .hero-credit .creator-name {
+    font-size: 9px !important;
+  }
+
+  .hero-credit .creator-dept {
+    font-size: 7px;
+  }
+
+  .chat-stage {
+    min-height: 230px;
+  }
+}
+
+/* Message colours on all screens */
+.message.mine .bubble {
+  background: #8000ff !important;
+  color: white !important;
+}
+
+.message.theirs .bubble {
+  background: white !important;
+  color: #111111 !important;
+}
