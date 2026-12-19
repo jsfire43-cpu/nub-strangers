@@ -1,4 +1,3 @@
-
 (() => {
   const $ = id => document.getElementById(id);
   const socket = io({ transports: ['websocket', 'polling'] });
@@ -37,14 +36,9 @@
     }, 2600);
   }
 
-  // FIX: Matched state-er sathe messages-o visible thakbe
   function showStage(name) {
-    const visible = name === 'matched'
-      ? ['matched', 'messages']
-      : [name];
-
     ['welcome', 'search', 'matched', 'ended', 'messages'].forEach(key => {
-      els[key].classList.toggle('hidden', !visible.includes(key));
+      els[key].classList.toggle('hidden', key !== name);
     });
   }
 
@@ -73,15 +67,15 @@
       ended: 'Conversation ended'
     })[next];
 
+    clearInterval(timerInterval);
+
     if (!connected) {
-      clearInterval(timerInterval);
       els.timer.textContent = '';
     }
 
     if (connected) {
       chatStartedAt = Date.now();
 
-      clearInterval(timerInterval);
       timerInterval = setInterval(() => {
         const seconds = Math.floor(
           (Date.now() - chatStartedAt) / 1000
@@ -97,7 +91,8 @@
 
   function startSearch() {
     if (!socket.connected) {
-      return showToast('Connecting to the chat server. Try again in a moment.');
+      showToast('Connecting to the chat server. Try again in a moment.');
+      return;
     }
 
     els.messages.innerHTML = '';
@@ -147,14 +142,20 @@
   });
 
   socket.on('matched', () => {
+    els.messages.innerHTML = '';
     showStage('matched');
     setState('matched');
   });
 
-  // FIX: Incoming message chat box-e show korbe
+  // Receive and display messages on BOTH devices
   socket.on('new-message', data => {
-    if (state === 'matched' && data && typeof data.text === 'string') {
-      showStage('matched');
+    if (
+      state === 'matched' &&
+      data &&
+      typeof data.text === 'string'
+    ) {
+      showStage('messages');
+
       addMessage(
         data.text,
         data.sender === socket.id,
@@ -176,7 +177,9 @@
     }
   });
 
-  socket.on('chat-error', message => showToast(message));
+  socket.on('chat-error', message => {
+    showToast(message);
+  });
 
   socket.on('report-received', () => {
     showToast('Report submitted. Thank you for helping keep chat safe.');
@@ -187,6 +190,7 @@
       els.ageModal.classList.remove('hidden');
       return;
     }
+
     startSearch();
   });
 
@@ -222,12 +226,20 @@
     setState('idle');
   });
 
+  // Send message
   els.form.addEventListener('submit', event => {
     event.preventDefault();
 
     const text = els.input.value.trim();
 
-    if (!text || state !== 'matched') return;
+    if (!text || state !== 'matched') {
+      return;
+    }
+
+    if (!socket.connected) {
+      showToast('Connection lost. Please try again.');
+      return;
+    }
 
     socket.emit('send-message', { text });
     els.input.value = '';
@@ -252,7 +264,9 @@
   });
 
   $('safety-link').addEventListener('click', () => {
-    showToast('Never share passwords, financial details, your address or private photos. Block and report abusive users.');
+    showToast(
+      'Never share passwords, financial details, your address or private photos. Block and report abusive users.'
+    );
   });
 
 })();
