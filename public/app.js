@@ -142,7 +142,6 @@
   });
 
   socket.on('connect', () => {
-    // Wait for the server's live online-count event
     els.connection.textContent = 'Updating...';
   });
 
@@ -161,16 +160,20 @@
   });
 
   socket.on('matched', () => {
+    els.messages.innerHTML = '';
     showStage('matched');
     setState('matched');
   });
 
+  // FIX: Show the message window on BOTH devices
   socket.on('new-message', data => {
     if (
       state === 'matched' &&
       data &&
       typeof data.text === 'string'
     ) {
+      showStage('messages');
+
       addMessage(
         data.text,
         data.sender === socket.id,
